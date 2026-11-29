@@ -1,61 +1,120 @@
-# UnBnB 참고 코드
+# UnBnB — 에어비앤비체 해독기
 
-에어비앤비체 해독기(UnBnB)를 만들기 위해 조사한 참조 코드입니다.
+숙소 후기에서 한국인만 알아보도록 일부러 비틀어 쓴 한국어(에어비앤비체)를 표준 한국어로 복원한다.
 
-- 아이디어: 숙소 후기를 번역기가 못 읽도록 일부러 비틀어 쓴 한국어("홤장실이 넘무 작아욤")를 표준 한국어("화장실이 너무 작아요")로 복원한다.
-- 방법: 한국어 문법 교정 모델(KoBART 기반 `gec_kr`)에 (난독문, 원문) 쌍을 추가 학습시킨다. 난독문은 난독화 규칙으로 직접 만든다.
-
-## 1. 참조할 코드 조사
-
-| 폴더 | 원본 저장소 | 받은 버전 (커밋) | 라이선스 | 무엇을 참고하나 |
-|---|---|---|---|---|
-| `reference/Standard_Korean_GEC` | https://github.com/soyoung97/Standard_Korean_GEC (ACL 2023) | `dfe0af9` | Modified MIT (원본 README에 명시) | KoBART로 "틀린 문장 → 고친 문장"을 학습하는 코드, 공개 모델 `gec_kr` 사용법 |
-| `reference/KOTOX` | https://github.com/leeyejin1231/KOTOX (arXiv 2025) | `a01c917` | MIT (`LICENSE`) | 한국어 난독화 규칙 함수 (받침 추가, 연음, 된소리, 야민정음 등) |
-
-원본에서 옮기지 않은 것
-- Standard_Korean_GEC: `KAGAS/`(교정 편집 자동 주석), `metric/`·`eval/`(GLEU·M2 평가), `get_data/`(교정 데이터 처리), `src/KoBART-gec/`(원저자가 관리 중단)
-- KOTOX: `data/`, `classification/`, `finetuning/`, `evaluation/`, `assets/`, `Gwets.py`
-
-참고만 하고 코드는 넣지 않은 것
-
-| 이름 | 주소 | 이유 |
+| 에어비앤비체 | 기존 교정 모델 gec_kr | UnBnB (dyn_v2_e8) |
 |---|---|---|
-| 갓종대왕 번역기 | https://github.com/thtl1999/God-sejong | 에어비앤비체 생성기. LICENSE 없음 → 변형 특징만 참고 |
-| KoBART | https://github.com/SKT-AI/KoBART | gec_kr의 바탕 모델 |
-| gec_kr 모델 | https://huggingface.co/Soyoung97/gec_kr | 출발 모델 |
+| 위치늖 쫗읂땡 빵음잉 안 되서 밤앲 씨끄러웠어요 | 위치늖 쫗땡 빵음식이 안되어서 밤새 씨끄러웠어요 | 위치는 좋은데 방음이 안 돼서 밤에 시끄러웠어요 |
+| 어체 볺 영화늕 생각보따 재미업썼다 | 어체 영화적이다. 생각보따 재미있게 썼다 | 어제 본 영화는 생각보다 재미없었다 |
 
-## 2. 참조 코드 분석
+한국어 문법 교정 모델 [`gec_kr`](https://huggingface.co/Soyoung97/gec_kr)(KoBART 기반)은 사람의 **실수**를 고치도록 학습되어 **일부러 비튼** 글은 복원하지 못한다. UnBnB는 gec_kr의 구조(인코더·디코더)는 그대로 두고, **토크나이저와 학습 데이터를 바꿔 추가 학습**해서 에어비앤비체 복원 기능을 더했다.
 
-### Standard_Korean_GEC (학습 코드)
+## 1. 데이터셋
+
+공개된 (에어비앤비체, 원문) 병렬 데이터가 없어서 직접 만들었다.
+
+| 단계 | 내용 | 코드 |
+|---|---|---|
+| 원문 | [NSMC 네이버 영화 리뷰](https://github.com/e9t/nsmc) (CC0 1.0) | — |
+| 정제 | 맞춤법이 맞는 문장만 남김 (gec_kr이 고칠 것이 없는 문장) → 학습 원문 **53,217개** | `part2/filter_clean.py`, `part2/expand_clean.py` |
+| 난독화 | KOTOX 규칙을 참고한 8가지 규칙 중 2~4개를 문장마다 적용 | `part2/obfuscate.py` |
+| 분할 | 원문 기준으로 학습 / 검증 / 평가를 나눠 겹치지 않게 함 | `part2/build_dataset.py`, `part2/make_test_a2.py`, `part2/make_test_c2.py` |
+
+난독화 규칙 8가지: 받침 추가(너무 → 넘무), 연음(좋아요 → 조아요), 된소리(기대 → 끼대), 모음 대치(대박 → 데박), 받침 대치(있어요 → 잇어요), 반모음(너무 → 녀무), 초성 추가(실이 → 실리), 야민정음(명작 → 띵작)
+
+학습에는 NSMC **학습 파일만** 쓰고, NSMC **평가 파일은 학습에 쓰지 않고** 평가용으로 남겼다.
+
+`data/` 폴더
+
+| 파일 | 내용 |
+|---|---|
+| `data/clean_v2/train.txt` | 학습 원문 53,217개 (한 줄에 한 문장) |
+| `data/pairs/val.tsv` | 검증 (난독문, 원문) 2,000쌍 (학습 중 체크포인트 선택용) |
+| `data/eval/test_c2.tsv` | 평가 10,819쌍 (NSMC 평가 파일, 학습에 쓰지 않은 문장) |
+
+## 2. 구현 내용 (gec_kr에서 바꾼 것)
+
+| 바꾼 곳 | 기존 문제 | 추가·변경한 것 | 효과 | 코드 |
+|---|---|---|---|---|
+| ① 토크나이저 | 어휘에 한글 음절 6,295자가 없어 난독문의 33.4%에서 글자가 `<unk>`로 사라짐 | 빠진 음절을 어휘에 추가 (30,000 → 36,295), 새 임베딩은 초성·중성이 같은 기존 음절 평균으로 시작 | `<unk>` 33.4% → 0% | `part3/extend_vocab.py` |
+| ② 학습 데이터 | 난독문을 미리 만들어 고정하면 학습 문장을 외움 (과적합) | 학습할 때마다 원문을 새로 비트는 동적 난독화, 10%는 (원문, 원문) | 70.9% → 74.9% (모델 선택용 1,000문장) | `part3/train.py --dynamic` |
+| ③ 추가 학습 | gec_kr은 실수 교정만 학습 | ①②로 만든 (난독문, 원문) 쌍으로 gec_kr을 추가 학습 | 완전 일치 1.7% → 78.5% | `part3/train.py` |
+
+최종 모델 `dyn_v2_e8` 학습 설정: 학습 원문 53,217개, 에폭당 212,868쌍(원문당 4번 비틂), 8에폭, AdamW, 학습률 3e-5, 배치 64, 생성 시 빔 8·반복 벌점 1.0
+
+## 3. 평가
+
+학습에 한 번도 쓰지 않은 NSMC 평가 파일의 문장 10,819개를 같은 규칙으로 비튼 뒤 복원 결과를 정답과 비교했다. 코드: `part3/evaluate.py`, `part3/analyze_errors.py`
+
+| 지표 | 기존 gec_kr | UnBnB (dyn_v2_e8) |
+|---|---|---|
+| 완전 일치율 | 1.7% | **78.5%** (95% 신뢰구간 ±0.8%p) |
+| 글자 오류율 (CER, 낮을수록 좋음) | 28.8% | **1.6%** |
+| 부정 표현 유지 (안·못·않·없·아니) | 71.3% | **99.1%** |
+| 숫자 유지 | 97.6% | **99.8%** |
+
+오답 분석
+- 적용 규칙 수별 완전 일치율: 1개 87.2%, 2개 80.5%, 3개 75.6%, 4개 68.8%. 어려운 규칙은 야민정음(73.9%), 연음(74.2%)
+- 틀린 문장 2,321개 중 54%는 1글자, 27%는 2글자 차이
+
+한계: 8가지 규칙에 없는 변형(안 → 앙 등), 외국 이름·고유명사, 영화 리뷰 원문이라 숙소 단어에 약할 수 있음
+
+## 4. 실행 방법
+
+```bash
+pip install -r requirements.txt
+```
+
+데이터 만들기와 학습
+
+```bash
+python part2/filter_clean.py        # NSMC 원본(data/raw)에서 깨끗한 원문 고르기
+python part2/build_dataset.py       # 학습·검증 분할
+python part2/make_test_a2.py        # 모델 선택용 세트 (평가 문장과 겹치지 않게 제외 목록으로 씀)
+python part2/expand_clean.py        # 학습 원문 확장·정리 → data/clean_v2/train.txt
+python part2/make_test_c2.py        # 평가 세트 (학습에 쓰지 않은 문장 10,819개)
+python part3/extend_vocab.py        # gec_kr 어휘 확장 → models/gec_kr_ext
+python part3/train.py --dynamic --orig_file data/clean_v2/train.txt --dyn_repeat 4 --epochs 8 --n_val_gen 2000 --name dyn_v2_e8
+```
+
+평가
+
+```bash
+python part3/evaluate.py --models gec_kr models/dyn_v2_e8 --test_a data/eval/test_c2.tsv --num_beams 8 --tag final_C2
+python part3/analyze_errors.py data/eval/test_c2.tsv part3/평가_오류사례_final_C2.tsv models/dyn_v2_e8
+```
+
+데모 (학습한 모델 폴더를 `models/dyn_v2_e8`에 둔 뒤)
+
+```bash
+python part3/demo.py
+```
+
+NSMC 원본(`ratings_train.txt`, `ratings_test.txt`)은 https://github.com/e9t/nsmc 에서 받아 `data/raw/`에 둔다. 학습한 모델 파일은 용량(약 0.5GB) 때문에 저장소에 넣지 않았다.
+
+## 5. 코드 구성
 
 | 파일 | 하는 일 |
 |---|---|
-| `dataset.py` `KoBARTGecDataset` | 한 줄에 `틀린 문장\t고친 문장`인 파일을 읽는다. `__getitem__`에서 입력(`input_ids`), 디코더 입력(`decoder_input_ids` = 시작 토큰 + 정답 앞부분), 정답(`labels`, 빈 칸은 -100으로 손실 계산에서 제외)을 만든다 |
-| `model.py` `KoBARTConditionalGeneration` | `BartForConditionalGeneration`을 감싼 PyTorch Lightning 모듈. `forward`가 입력·디코더 입력·정답을 넣어 손실을 받고, `training_step`이 그 손실로 학습한다. `generate`는 빔 4로 문장을 만든다 |
-| `run.py` | 인자(학습률 3e-5, 에폭 등)를 받아 학습·평가를 실행 |
-| `README.md` | 공개 모델 `gec_kr` 추론 예시: 토크나이저로 문장을 숫자로 바꾸고 → `generate`(빔 4, `repetition_penalty` 2.0) → 다시 글자로 |
+| `part1/gec_utils.py` | gec_kr·학습 모델 불러오기, 배치 추론 |
+| `part1/check_gec_tokenizer.py` | 토크나이저 `<unk>` 비율 확인 |
+| `part2/obfuscate.py` | 난독화 규칙 8가지 (한글 자모 분해·조합) |
+| `part2/filter_clean.py`, `part2/expand_clean.py` | 원문 정제·확장 |
+| `part2/build_dataset.py`, `part2/make_test_a2.py`, `part2/make_test_c2.py` | 학습·검증·평가 세트 만들기 |
+| `part3/extend_vocab.py` | 토크나이저 어휘 확장 |
+| `part3/train.py` | 추가 학습 (동적 난독화 포함) |
+| `part3/evaluate.py`, `part3/analyze_errors.py` | 평가, 오답 분석 |
+| `part3/demo.py` | 데모 (직접 입력, 즉석 비틀기 후 복원) |
+| `reference/` | 참조한 원본 코드 (아래) |
 
-→ 데이터 파일만 `난독문\t원문`으로 바꾸면 같은 구조로 학습할 수 있다.
+## 6. 참고 자료
 
-### KOTOX (난독화 규칙)
-
-| 파일 | 주요 함수 | 에어비앤비체 특징 |
+| 구분 | 출처 | 라이선스 |
 |---|---|---|
-| `augment_funtions/phonetic_addition.py` | `phonological_addition_adaptive_final_consonant`, `..._final_consonant` | 받침 추가·중복 (너무 → 넘무) |
-| | `phonological_addition_initial_consonant` | 초성 추가 (실이 → 실리) |
-| | `phonological_addition_semivowel` | 반모음 첨가 (너무 → 녀무) |
-| `augment_funtions/processing.py` | `continue_sound` | 연음 (좋아요 → 조아요) |
-| | `first_power_replace` | 된소리·거센소리 (기대 → 끼대) |
-| | `vowel_replace`, `last_replace` | 모음 대치(ㅐ↔ㅔ), 받침 대치 |
-| `augment_funtions/rule.py` | `yamin_swap` | 야민정음 (대박 → 머박) |
-| | `change_array` | 순서 섞기 |
-| `augmentation.py` | — | 위 함수를 묶어 데이터를 만드는 실행 파일 (유해 표현 데이터용) |
+| 참조 코드 | https://github.com/soyoung97/Standard_Korean_GEC (ACL 2023) → `reference/Standard_Korean_GEC` | Modified MIT |
+| 기준 모델 | https://huggingface.co/Soyoung97/gec_kr | — |
+| 기반 모델 | https://github.com/SKT-AI/KoBART | Modified MIT |
+| 원문 데이터 | https://github.com/e9t/nsmc | CC0 1.0 |
+| 난독화 규칙 | https://github.com/leeyejin1231/KOTOX (arXiv 2510.10961) → `reference/KOTOX` | MIT |
 
-함수마다 어절(띄어쓰기 단위) 하나를 받아 변형된 어절을 돌려준다. 한 문장에 규칙 2~4개를 적용한다.
-
-## 3. 사용할 NLP 모델의 원리: BART (KoBART)
-
-- **구조**: 인코더-디코더 트랜스포머. 인코더(6층)가 입력 문장 전체를 양방향으로 읽고, 디코더(6층)가 앞에 쓴 토큰과 인코더 표현(크로스 어텐션)을 보며 다음 토큰을 하나씩 만든다.
-- **사전학습**: 문장 일부를 가리거나 망가뜨린 뒤 원문으로 복원하도록 학습한다(노이즈 복원). "망가진 문장 → 원문"이라는 점이 에어비앤비체 복원과 같다.
-- **미세조정**: `dataset.py`처럼 디코더에 정답 앞부분을 넣고(teacher forcing) 다음 토큰의 교차 엔트로피 손실을 줄인다 (`model.py`의 `outs.loss`).
-- **생성**: 빔 서치로 후보 문장 여러 개를 이어 쓰며 확률이 가장 높은 문장을 고른다 (`generate`, `num_beams`).
+`reference/` 폴더의 파일은 원본 저장소에서 필요한 부분만 옮긴 것이며, 원본 라이선스를 따른다.

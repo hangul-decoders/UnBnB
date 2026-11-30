@@ -1,0 +1,7 @@
+# 웹 데모(Streamlit) 전용. 학습용 패키지는 저장소 맨 위 requirements.txt.
+# torch 는 CPU 전용 판을 받는다 (GPU 판은 수 GB 라 Streamlit Cloud 에서 설치가 느리고 공간을 낭비한다).
+--extra-index-url https://download.pytorch.org/whl/cpu
+torch==2.6.0+cpu
+transformers==4.46.3
+tokenizers==0.20.3
+streamlit>=1.40,<2

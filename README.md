@@ -90,6 +90,15 @@ python part3/analyze_errors.py data/eval/test_c2.tsv part3/평가_오류사례_f
 python part3/demo.py
 ```
 
+웹 데모 (Streamlit)
+
+```bash
+pip install -r app/requirements.txt
+streamlit run app/streamlit_app.py
+```
+
+`models/dyn_v2_e8`가 있으면 그것을 쓰고, 없으면 GitHub Release `model-dyn_v2_e8`에서 모델 파일 6개를 받아 sha256을 확인한 뒤 쓴다. Streamlit Community Cloud에는 Main file path를 `app/streamlit_app.py`로 두고 배포한다.
+
 NSMC 원본(`ratings_train.txt`, `ratings_test.txt`)은 https://github.com/e9t/nsmc 에서 받아 `data/raw/`에 둔다. 학습한 모델 파일은 용량(약 0.5GB) 때문에 저장소에 넣지 않았다.
 
 ## 5. 코드 구성
@@ -105,6 +114,7 @@ NSMC 원본(`ratings_train.txt`, `ratings_test.txt`)은 https://github.com/e9t/n
 | `part3/train.py` | 추가 학습 (동적 난독화 포함) |
 | `part3/evaluate.py`, `part3/analyze_errors.py` | 평가, 오답 분석 |
 | `part3/demo.py` | 데모 (직접 입력, 즉석 비틀기 후 복원) |
+| `app/streamlit_app.py`, `app/unbnb_web.py` | 웹 데모 (Streamlit). 모델 내려받기·검증, ㅠㅠ·ㅋㅋ·이모지 보존, 고친 글자 표시 |
 | `reference/` | 참조한 원본 코드 (아래) |
 
 ## 6. 참고 자료

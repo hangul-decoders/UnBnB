@@ -17,6 +17,8 @@ import unbnb_web as core  # noqa: E402
 st.set_page_config(page_title="UnBnB 복원기", page_icon="🔤", layout="centered")
 
 EXAMPLES = [
+    "어체 볺 영화늕 생각보따 재미업썼다",
+    "사찐니랑 너무 탈라서 다시는 안 깔 것 같아요",
     "꾀 체밌깨 뽄 영화였다!",
     "으마기 주강 된, 최고의 으막영황",
     "숙소까 깨끗하고 위치갸 청말 조아요",
